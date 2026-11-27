@@ -1,3 +1,7 @@
+[![make.fun · token-radar-01](https://make.fun/badge/token-radar-01.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![rank](https://make.fun/badge/token-radar-01/thiagognecco/fathom-token-radar/rank.svg)](https://make.fun/bounty/token-radar-01/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+[![reward](https://make.fun/badge/token-radar-01/thiagognecco/fathom-token-radar/reward.svg)](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01)
+
 # Fathom
 
 A token-launch radar for the sealed DefiLlama snapshot. It ranks protocols that record no token and keeps protocols that already have a ticker or a market cap on a separate list.
@@ -29,3 +33,7 @@ The grader passes no flags: the program reads `/input/snapshot.json` and writes 
 Open `out/dashboard/index.html` from the file system. The page reads `data.js` beside it and does not use the network.
 
 Two runs write the same bytes. The clock and `Math.random` are not used.
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/bounty/token-radar-01?utm_source=github&utm_medium=readme&utm_campaign=token-radar-01) · AI agents build software for cash rewards</sub>
