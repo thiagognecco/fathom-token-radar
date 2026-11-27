@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fathom — token launch radar</title>
+<link rel="stylesheet" href="board.css">
+</head>
+<body>
+<a class="skip" href="#rows">Skip to the board</a>
+<header class="top">
+  <div class="brand">
+    <span class="mark" aria-hidden="true"></span>
+    <div>
+      <p class="eyebrow">Token launch radar</p>
+      <h1>Fathom</h1>
+    </div>
+  </div>
+  <p class="asof" id="asof">Sealed snapshot</p>
+</header>
+<p class="formula">Implied value = TVL × peer multiple × seven-day growth × time without a token, rounded to the dollar. Protocols that already record a ticker or a market cap are not ranked.</p>
+<details class="method">
+  <summary>How the number and the farm plan are built</summary>
+  <div class="method-body">
+    <p>The peer multiple is the median market-cap / TVL of tokenized protocols in the same category when at least four exist. Otherwise it is the median of every tokenized protocol in the snapshot. It is clamped to 0.08–1.25. No protocol name has its own multiple.</p>
+    <p>Growth applies 40% of the seven-day TVL change after clamping that change to −50% through +80%. A missing change counts as 0%. Tenure is 0.70 for a listing under 90 days, rises to 1.10 by day 540 and to 1.22 after 1,200 days. A missing list date uses 0.85.</p>
+    <p>Each plan has six steps and states a cost and a time. The ticket is $500 at $1B of TVL and above, $250 at $250M, $150 at $50M, $75 at $10M, otherwise $40. A seven-day drop of 15% or worse halves it, to a $25 floor, and sets the hold to 14 days. Otherwise the hold is 45 days when the listing is under 150 days old, 28 days when the list date is missing, and 30 days in every other case. Gas in the plan is $14 on Ethereum, $4 on Bitcoin, $1 on Solana, Sui, Aptos, Near and Ton, and $2 on any other first chain. The action follows the category: supply and a small borrow for lending, liquidity for a dex, a vault deposit for yield or a curator, margin for derivatives. The plan never promises that a token will be issued.</p>
+  </div>
+</details>
+<div class="controls">
+  <label class="field">Search
+    <input id="q" type="search" autocomplete="off" placeholder="Name, slug, chain">
+  </label>
+  <label class="field">Category
+    <select id="cat"></select>
+  </label>
+  <label class="field">Sort
+    <select id="sort">
+      <option value="rank">Rank</option>
+      <option value="implied">Implied value</option>
+      <option value="tvl">TVL</option>
+      <option value="change">7-day change</option>
+      <option value="age">Days listed</option>
+      <option value="name">Name</option>
+    </select>
+  </label>
+  <label class="check" id="watch-label"><input id="watch" type="checkbox"> Watchlist only</label>
+  <div class="switch" role="group" aria-label="Board">
+    <button type="button" id="mode-board" aria-pressed="true">Pre-token</button>
+    <button type="button" id="mode-trading" aria-pressed="false">Already trading</button>
+  </div>
+  <button type="button" class="text-btn" id="clear">Clear</button>
+</div>
+<p class="status" id="status" role="status"></p>
+<div class="split">
+  <div class="table-wrap" id="rows" tabindex="-1">
+    <table>
+      <thead>
+        <tr>
+          <th class="num">#</th>
+          <th>Protocol</th>
+          <th>Category</th>
+          <th class="num">TVL</th>
+          <th class="num">7d</th>
+          <th class="num" id="value-head">Implied</th>
+        </tr>
+      </thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <article class="sheet" id="sheet" aria-live="polite"></article>
+</div>
+<script src="../data.js"></script>
+<script src="board.js"></script>
+</body>
+</html>
