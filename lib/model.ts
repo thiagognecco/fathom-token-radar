@@ -583,23 +583,32 @@ export function parseSnapshot(text: string): Snapshot {
   };
 }
 
+function blankToNull(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  return trimmed.length === 0 ? null : trimmed;
+}
+
 function readProtocol(value: unknown, index: number): Protocol {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new SnapshotError(`protocol ${index} is not an object`);
   const row = value as Record<string, unknown>;
   if (typeof row.slug !== 'string' || row.slug.length === 0 || /\s/.test(row.slug)) throw new SnapshotError(`protocol ${index} has a bad slug`);
-  if (typeof row.name !== 'string') throw new SnapshotError(`protocol ${index} has no name`);
+  if (typeof row.name !== 'string' || row.name.trim().length === 0) throw new SnapshotError(`protocol ${index} has no name`);
   if (typeof row.tvl_usd !== 'number' || !Number.isFinite(row.tvl_usd)) throw new SnapshotError(`protocol ${index} has no TVL`);
   return {
     slug: row.slug,
-    name: row.name,
-    category: typeof row.category === 'string' ? row.category : null,
-    chains: Array.isArray(row.chains) ? row.chains.filter((chain): chain is string => typeof chain === 'string') : [],
+    name: row.name.trim(),
+    category: blankToNull(row.category),
+    chains: Array.isArray(row.chains) ? row.chains.flatMap((chain) => {
+      const trimmed = blankToNull(chain);
+      return trimmed === null ? [] : [trimmed];
+    }) : [],
     tvl_usd: row.tvl_usd,
     change_7d: typeof row.change_7d === 'number' && Number.isFinite(row.change_7d) ? row.change_7d : null,
     mcap_usd: typeof row.mcap_usd === 'number' && Number.isFinite(row.mcap_usd) ? row.mcap_usd : null,
-    listed_at: typeof row.listed_at === 'string' ? row.listed_at : null,
-    gecko_id: typeof row.gecko_id === 'string' ? row.gecko_id : null,
-    symbol: typeof row.symbol === 'string' ? row.symbol : null,
+    listed_at: blankToNull(row.listed_at),
+    gecko_id: blankToNull(row.gecko_id),
+    symbol: blankToNull(row.symbol),
   };
 }
 

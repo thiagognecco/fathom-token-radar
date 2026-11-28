@@ -137,12 +137,12 @@
   }
 
   function filtered() {
-    const query = state.q.trim().toLowerCase();
+    const query = state.q.trim().toLowerCase().replace(/\s+/g, ' ');
     const rows = sourceRows().filter((row) => {
       if (state.cat && (row.category || 'Uncategorized') !== state.cat) return false;
       if (state.only && !row.on_watchlist) return false;
       if (!query) return true;
-      const hay = `${row.name} ${row.slug} ${row.category || ''} ${(row.chains || []).join(' ')} ${row.symbol || ''}`.toLowerCase();
+      const hay = `${row.name || ''} ${row.slug || ''} ${row.category || ''} ${(row.chains || []).join(' ')} ${row.symbol || ''}`.toLowerCase().replace(/\s+/g, ' ');
       return hay.includes(query);
     });
     rows.sort(compare);
@@ -151,16 +151,20 @@
 
   function compare(a, b) {
     const sort = state.sort;
+    const missing = (value, fallback) => typeof value === 'number' && Number.isFinite(value) ? value : fallback;
     let diff = 0;
-    if (sort === 'name') diff = a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-    else if (sort === 'rank') diff = a.rank - b.rank;
-    else if (sort === 'age') diff = (a.age_days ?? 1e9) - (b.age_days ?? 1e9);
-    else if (sort === 'change') diff = (a.change_7d ?? -1e9) - (b.change_7d ?? -1e9);
-    else if (sort === 'tvl') diff = a.tvl_usd - b.tvl_usd;
-    else if (sort === 'mcap') diff = (a.mcap_usd ?? -1) - (b.mcap_usd ?? -1);
-    else diff = a.implied_value_usd - b.implied_value_usd;
-    if (sort === 'name' || sort === 'rank' || sort === 'age') return diff || (a.slug < b.slug ? -1 : 1);
-    return -diff || (a.slug < b.slug ? -1 : 1);
+    if (sort === 'name') {
+      const left = (a.name || '').toLowerCase();
+      const right = (b.name || '').toLowerCase();
+      diff = left < right ? -1 : left > right ? 1 : 0;
+    } else if (sort === 'rank') diff = missing(a.rank, 1e9) - missing(b.rank, 1e9);
+    else if (sort === 'age') diff = missing(a.age_days, 1e9) - missing(b.age_days, 1e9);
+    else if (sort === 'change') diff = missing(a.change_7d, -1e9) - missing(b.change_7d, -1e9);
+    else if (sort === 'tvl') diff = missing(a.tvl_usd, -1) - missing(b.tvl_usd, -1);
+    else if (sort === 'mcap') diff = missing(a.mcap_usd, -1) - missing(b.mcap_usd, -1);
+    else diff = missing(a.implied_value_usd, -1) - missing(b.implied_value_usd, -1);
+    if (sort === 'name' || sort === 'rank' || sort === 'age') return diff || ((a.slug || '') < (b.slug || '') ? -1 : 1);
+    return -diff || ((a.slug || '') < (b.slug || '') ? -1 : 1);
   }
 
   function paintTable(rows, selected) {
@@ -241,7 +245,7 @@
     left.append(factors(row));
     const note = document.createElement('p');
     note.className = 'note';
-    note.textContent = 'Records no token: market cap, CoinGecko id and ticker are empty in the snapshot. That is the record, not proof a token is absent.';
+    note.textContent = 'Records no token. Market cap, CoinGecko id and ticker are blank in the sealed snapshot. The implied value ranks the launch case. It is not a promise that a token will launch.';
     left.append(note);
     grid.append(left);
     grid.append(steps(row.farm_steps));
