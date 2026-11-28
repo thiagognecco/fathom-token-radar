@@ -124,8 +124,8 @@ export function isWrappedProduct(p: Protocol): boolean {
 
 export function ageDays(asOf: string, listedAt: string | null): number | null {
   if (listedAt === null || !/^\d{4}-\d{2}-\d{2}$/.test(listedAt)) return null;
-  const asOfMs = Date.parse(`${asOf}T00:00:00Z`);
-  const listedMs = Date.parse(`${listedAt}T00:00:00Z`);
+  const asOfMs = utcMidnight(asOf) ?? Number.NaN;
+  const listedMs = utcMidnight(listedAt) ?? Number.NaN;
   if (!Number.isFinite(asOfMs) || !Number.isFinite(listedMs)) return null;
   return Math.max(0, Math.floor((asOfMs - listedMs) / DAY_MS));
 }
@@ -195,9 +195,7 @@ function peerFor(book: PeerBook, category: string | null): { multiple: number; c
 }
 
 export function impliedValue(tvl: number, peer: number, growth: number, tenure: number): number {
-  const value = Math.round(tvl * peer * growth * tenure);
-  if (!Number.isSafeInteger(value) || value < 1) return 1;
-  return value;
+  return boundImplied(tvl * peer * growth * tenure);
 }
 
 function usd(n: number): string {
@@ -615,4 +613,22 @@ function readProtocol(value: unknown, index: number): Protocol {
 export function dataScript(radar: RadarPayload): string {
   const json = JSON.stringify(radar).replace(/</g, '\\u003c').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029');
   return `window.FATHOM=${json};\n`;
+}
+function utcMidnight(date: string): number | null {
+  const text = date.trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const month = Number(text.slice(5, 7));
+  const day = Number(text.slice(8, 10));
+  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  const parsed = Date.parse(`${text}T00:00:00Z`);
+  if (!Number.isFinite(parsed)) return null;
+  return parsed;
+}
+function boundImplied(value: number): number {
+  if (!Number.isFinite(value)) return 1;
+  const rounded = Math.round(value);
+  if (!Number.isSafeInteger(rounded) || rounded < 1) return 1;
+  const cap = 100_000_000_000_000;
+  if (rounded > cap) return cap;
+  return rounded;
 }
