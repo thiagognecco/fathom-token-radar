@@ -448,7 +448,7 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
     seen.add(protocol.slug);
   }
   const book = peerBook(snapshot.protocols);
-  const scored = chosen.map((protocol) => {
+  const scored = chosen.map((protocol, order) => {
     const age = ageDays(snapshot.as_of, protocol.listed_at);
     const growth = growthFactor(protocol.change_7d);
     const tenure = tenureFactor(age);
@@ -460,9 +460,10 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
       tenure,
       peer,
       implied: impliedValue(protocol.tvl_usd, peer.multiple, growth.factor, tenure),
+      order,
     };
   });
-  scored.sort((a, b) => b.implied - a.implied || b.protocol.tvl_usd - a.protocol.tvl_usd || bySlug(a.protocol.slug, b.protocol.slug));
+  scored.sort((a, b) => b.implied - a.implied || b.protocol.tvl_usd - a.protocol.tvl_usd || bySlug(a.protocol.slug, b.protocol.slug) || a.order - b.order);
   return scored.map((row, index) => ({
     rank: index + 1,
     slug: row.protocol.slug,
@@ -490,7 +491,7 @@ export function buildBoard(snapshot: Snapshot): BoardRow[] {
 export function buildTrading(snapshot: Snapshot): TradingRow[] {
   return snapshot.protocols
     .filter((protocol) => !recordsNoToken(protocol))
-    .map((protocol) => ({
+    .map((protocol, order) => ({
       slug: protocol.slug,
       name: protocol.name,
       category: protocol.category,
@@ -500,8 +501,10 @@ export function buildTrading(snapshot: Snapshot): TradingRow[] {
       mcap_usd: protocol.mcap_usd,
       symbol: protocol.symbol,
       listed_at: protocol.listed_at,
+      order,
     }))
-    .sort((a, b) => (b.mcap_usd ?? -1) - (a.mcap_usd ?? -1) || b.tvl_usd - a.tvl_usd || bySlug(a.slug, b.slug));
+    .sort((a, b) => (b.mcap_usd ?? -1) - (a.mcap_usd ?? -1) || b.tvl_usd - a.tvl_usd || bySlug(a.slug, b.slug) || a.order - b.order)
+    .map(({ order: _order, ...row }) => row);
 }
 
 export function buildRadar(snapshot: Snapshot): { board: BoardRow[]; radar: RadarPayload } {
@@ -566,25 +569,54 @@ export function parseSnapshot(text: string): Snapshot {
   }
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) throw new SnapshotError('snapshot.json is not an object');
   const doc = raw as Record<string, unknown>;
-  if (typeof doc.as_of !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(doc.as_of)) throw new SnapshotError('snapshot.json has no as_of date');
-  if (typeof doc.source !== 'string' || doc.source.length === 0) throw new SnapshotError('snapshot.json has no source');
+  if (typeof doc.as_of !== 'string' || utcMidnight(doc.as_of) === null) throw new SnapshotError('snapshot.json has no as_of date');
+  if (typeof doc.source !== 'string' || doc.source.trim().length === 0) throw new SnapshotError('snapshot.json has no source');
   if (typeof doc.floor_usd !== 'number' || !Number.isSafeInteger(doc.floor_usd) || doc.floor_usd <= 0) throw new SnapshotError('snapshot.json has no floor_usd');
   if (!Array.isArray(doc.protocols)) throw new SnapshotError('snapshot.json has no protocols array');
-  if (!Array.isArray(doc.watchlist) || doc.watchlist.some((slug) => typeof slug !== 'string')) throw new SnapshotError('snapshot.json has no watchlist');
+  if (doc.protocols.length === 0) throw new SnapshotError('snapshot.json has no protocols');
+  if (!Array.isArray(doc.watchlist)) throw new SnapshotError('snapshot.json has no watchlist');
+  const watchlist: string[] = [];
+  const watchSeen = new Set<string>();
+  for (const slug of doc.watchlist) {
+    if (typeof slug !== 'string' || slug.length === 0 || /\s/.test(slug)) throw new SnapshotError('snapshot.json has a bad watchlist slug');
+    if (watchSeen.has(slug)) throw new SnapshotError(`duplicate watchlist slug ${slug}`);
+    watchSeen.add(slug);
+    watchlist.push(slug);
+  }
   const protocols = doc.protocols.map((value, index) => readProtocol(value, index));
+  const slugs = new Set<string>();
+  for (const protocol of protocols) {
+    if (slugs.has(protocol.slug)) throw new SnapshotError(`duplicate slug ${protocol.slug}`);
+    slugs.add(protocol.slug);
+  }
   return {
     as_of: doc.as_of,
     source: doc.source,
     floor_usd: doc.floor_usd,
     protocols,
-    watchlist: doc.watchlist as string[],
+    watchlist,
   };
 }
 
-function blankToNull(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
+function optionalText(value: unknown, index: number, label: string): string | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'string') throw new SnapshotError(`protocol ${index} has a bad ${label}`);
   const trimmed = value.trim();
   return trimmed.length === 0 ? null : trimmed;
+}
+
+function finiteOrMissing(value: unknown, index: number, label: string): number | null {
+  if (value === null || value === undefined) return null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) throw new SnapshotError(`protocol ${index} has a bad ${label}`);
+  return value;
+}
+
+function readChains(value: unknown, index: number): string[] {
+  if (!Array.isArray(value)) throw new SnapshotError(`protocol ${index} has no chains`);
+  return value.map((chain) => {
+    if (typeof chain !== 'string' || chain.trim().length === 0) throw new SnapshotError(`protocol ${index} has a bad chain`);
+    return chain.trim();
+  });
 }
 
 function readProtocol(value: unknown, index: number): Protocol {
@@ -592,21 +624,20 @@ function readProtocol(value: unknown, index: number): Protocol {
   const row = value as Record<string, unknown>;
   if (typeof row.slug !== 'string' || row.slug.length === 0 || /\s/.test(row.slug)) throw new SnapshotError(`protocol ${index} has a bad slug`);
   if (typeof row.name !== 'string' || row.name.trim().length === 0) throw new SnapshotError(`protocol ${index} has no name`);
-  if (typeof row.tvl_usd !== 'number' || !Number.isFinite(row.tvl_usd)) throw new SnapshotError(`protocol ${index} has no TVL`);
+  if (typeof row.tvl_usd !== 'number' || !Number.isSafeInteger(row.tvl_usd) || row.tvl_usd <= 0) throw new SnapshotError(`protocol ${index} has no TVL`);
+  const listedAt = optionalText(row.listed_at, index, 'list date');
+  if (listedAt !== null && utcMidnight(listedAt) === null) throw new SnapshotError(`protocol ${index} has a bad list date`);
   return {
     slug: row.slug,
     name: row.name.trim(),
-    category: blankToNull(row.category),
-    chains: Array.isArray(row.chains) ? row.chains.flatMap((chain) => {
-      const trimmed = blankToNull(chain);
-      return trimmed === null ? [] : [trimmed];
-    }) : [],
+    category: optionalText(row.category, index, 'category'),
+    chains: readChains(row.chains, index),
     tvl_usd: row.tvl_usd,
-    change_7d: typeof row.change_7d === 'number' && Number.isFinite(row.change_7d) ? row.change_7d : null,
-    mcap_usd: typeof row.mcap_usd === 'number' && Number.isFinite(row.mcap_usd) ? row.mcap_usd : null,
-    listed_at: blankToNull(row.listed_at),
-    gecko_id: blankToNull(row.gecko_id),
-    symbol: blankToNull(row.symbol),
+    change_7d: finiteOrMissing(row.change_7d, index, '7-day change'),
+    mcap_usd: finiteOrMissing(row.mcap_usd, index, 'market cap'),
+    listed_at: listedAt,
+    gecko_id: optionalText(row.gecko_id, index, 'CoinGecko id'),
+    symbol: optionalText(row.symbol, index, 'ticker'),
   };
 }
 
@@ -617,11 +648,14 @@ export function dataScript(radar: RadarPayload): string {
 function utcMidnight(date: string): number | null {
   const text = date.trim();
   if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return null;
+  const year = Number(text.slice(0, 4));
   const month = Number(text.slice(5, 7));
   const day = Number(text.slice(8, 10));
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
   const parsed = Date.parse(`${text}T00:00:00Z`);
   if (!Number.isFinite(parsed)) return null;
+  const utc = new Date(parsed);
+  if (utc.getUTCFullYear() !== year || utc.getUTCMonth() + 1 !== month || utc.getUTCDate() !== day) return null;
   return parsed;
 }
 function boundImplied(value: number): number {

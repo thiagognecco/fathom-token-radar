@@ -163,8 +163,9 @@
     else if (sort === 'tvl') diff = missing(a.tvl_usd, -1) - missing(b.tvl_usd, -1);
     else if (sort === 'mcap') diff = missing(a.mcap_usd, -1) - missing(b.mcap_usd, -1);
     else diff = missing(a.implied_value_usd, -1) - missing(b.implied_value_usd, -1);
-    if (sort === 'name' || sort === 'rank' || sort === 'age') return diff || ((a.slug || '') < (b.slug || '') ? -1 : 1);
-    return -diff || ((a.slug || '') < (b.slug || '') ? -1 : 1);
+    if (diff === 0) return 0;
+    if (sort === 'name' || sort === 'rank' || sort === 'age') return diff < 0 ? -1 : 1;
+    return diff < 0 ? 1 : -1;
   }
 
   function paintTable(rows, selected) {
@@ -242,6 +243,12 @@
     equation.className = 'equation';
     equation.textContent = `${money(row.tvl_usd)} × ${factor(row.peer_multiple)} × ${factor(row.growth_factor)} × ${factor(row.tenure_factor)}, rounded`;
     left.append(equation);
+    if (state.view === 'detail') {
+      const explain = document.createElement('p');
+      explain.className = 'note';
+      explain.textContent = calculationText(row);
+      left.append(explain);
+    }
     left.append(factors(row));
     const note = document.createElement('p');
     note.className = 'note';
@@ -369,6 +376,18 @@
   function signed(n) {
     const rounded = Math.round(n * 10000) / 10000;
     return `${rounded > 0 ? '+' : ''}${rounded}%`;
+  }
+
+  function calculationText(row) {
+    const peerLabel = row.peer_label.endsWith('.') ? row.peer_label : `${row.peer_label}.`;
+    const peer = `Peer multiple ${factor(row.peer_multiple)}: ${peerLabel} The multiple is clamped to 0.08-1.25, and no protocol name has its own multiple.`;
+    const growth = row.change_7d == null
+      ? 'The 7-day TVL change is missing, so it counts as 0% and the growth factor is 1.'
+      : `The 7-day TVL change is ${signed(row.change_7d)}. That move is clamped to ${signed(row.growth_input)}, inside -50% to +80%, and the growth factor is 1 plus 40% of the clamped move, which is ${factor(row.growth_factor)}.`;
+    const tenure = row.age_days == null
+      ? `No list date is recorded, so tenure stays at ${factor(row.tenure_factor)} rather than following the age curve.`
+      : `It has been listed ${row.age_days} days with no token. Tenure is 0.70 under 90 days, 1.10 at day 540 and 1.22 from day 1,200, so this row uses ${factor(row.tenure_factor)}.`;
+    return `${peer} ${growth} ${tenure} Implied value is TVL times those three factors, rounded to the nearest dollar: ${money(row.tvl_usd)} × ${factor(row.peer_multiple)} × ${factor(row.growth_factor)} × ${factor(row.tenure_factor)} = ${money(row.implied_value_usd)}.`;
   }
 
   function growthLabel(row) {
